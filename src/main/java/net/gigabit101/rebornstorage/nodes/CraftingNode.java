@@ -10,6 +10,7 @@ import com.refinedmods.refinedstorage.apiimpl.network.node.ConnectivityStateChan
 import com.refinedmods.refinedstorage.apiimpl.network.node.NetworkNode;
 import com.refinedmods.refinedstorage.inventory.item.BaseItemHandler;
 import com.refinedmods.refinedstorage.util.StackUtils;
+import net.gigabit101.rebornstorage.RebornStorage;
 import net.gigabit101.rebornstorage.RebornStorageConfig;
 import net.gigabit101.rebornstorage.RebornStorageEventHandler;
 import net.gigabit101.rebornstorage.blockentities.BlockEntityMultiCrafter;
@@ -142,6 +143,7 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
     };
 
     public void rebuildPatterns(String reason) {
+        needsRebuild = false;
         this.actualPatterns.clear();
         if (!world.isClientSide && isValidMultiBlock(true)) {
             if (!patterns.isEmpty()) {
@@ -184,8 +186,15 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
         if (tileEntity instanceof BlockEntityMultiCrafter) {
             return (BlockEntityMultiCrafter) tileEntity;
         }
+        if (world.isClientSide) {
+            return null;
+        }
+
         INetworkNodeManager manager = API.instance().getNetworkNodeManager((ServerWorld) world);
-        manager.removeNode(getPos());
+        if (manager != null) {
+            manager.removeNode(getPos());
+            manager.markForSaving();
+        }
 
 //        RebornStorage.logger.warning(tileEntity + " is not an instance of TileMultiCrafter, this is an error and your RebornStorage multiblock may not work. Please report to the mod author");
         return null;
@@ -199,7 +208,7 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
         if (blockEntityMultiCrafter == null) {
             return false;
         }
-        MultiBlockCrafter multiBlockCrafter = getTile().getMultiBlock();
+        MultiBlockCrafter multiBlockCrafter = blockEntityMultiCrafter.getMultiBlock();
         if (multiBlockCrafter == null) {
             return false;
         }
@@ -210,26 +219,26 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
 
     @Override
     public int getEnergyUsage() {
-        int max = 10000;
-        if (getBlock() == null) return 0;
-        if (getBlock() == ModBlocks.BLOCK_MULTI_FRAME.get()) return RebornStorageConfig.FRAME_COST.get();
-        if (getBlock() == ModBlocks.BLOCK_MULTI_HEAT.get()) return RebornStorageConfig.HEAT_COST.get();
-        if (getBlock() == ModBlocks.BLOCK_MULTI_CPU.get()) return (RebornStorageConfig.CPU_COST.get());
-        if (getBlock() == ModBlocks.BLOCK_MULTI_STORAGE.get()) return (RebornStorageConfig.STORAGE_COST.get());
+        Block block = getBlock();
+        if (block == null) return 0;
+        if (block == ModBlocks.BLOCK_MULTI_FRAME.get()) return RebornStorageConfig.FRAME_COST.get();
+        if (block == ModBlocks.BLOCK_MULTI_HEAT.get()) return RebornStorageConfig.HEAT_COST.get();
+        if (block == ModBlocks.BLOCK_MULTI_CPU.get()) return RebornStorageConfig.CPU_COST.get();
+        if (block == ModBlocks.BLOCK_MULTI_STORAGE.get()) return RebornStorageConfig.STORAGE_COST.get();
 
         return 0;
     }
 
     public Block getBlock() {
-        if (getTile() == null) return null;
-
-        return getTile().getBlockState().getBlock();
+        BlockEntityMultiCrafter tile = getTile();
+        return tile == null ? null : tile.getBlockState().getBlock();
     }
 
     @Nonnull
     @Override
     public ItemStack getItemStack() {
-        return new ItemStack(getBlock());
+        Block block = getBlock();
+        return block == null ? ItemStack.EMPTY : new ItemStack(block);
     }
 
     @Override
@@ -263,10 +272,8 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
         ticks++;
         if (ticks == 1) {
             rebuildPatterns("first tick rebuild");
-        }
-        if (needsRebuild && world.getLevelData().getGameTime() % (invUpdateTime * 20) == 0) {
-            rebuildPatterns("inv slot change");
-            needsRebuild = false;
+        } else if (needsRebuild) {
+            rebuildPatterns("pattern inventory changed");
         }
     }
 
@@ -300,7 +307,8 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
                 if (networkNodeManager != null) {
                     networkNodeManager.markForSaving();
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                RebornStorage.logger.error("Failed to mark the crafting node at " + pos + " for saving", e);
             }
         }
     }
@@ -344,7 +352,12 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
         if (!isValidMultiBlock(false)) {
             return 0;
         }
-        speed = getTile().getMultiBlock().speed;
+        BlockEntityMultiCrafter tile = getTile();
+        MultiBlockCrafter multiblock = tile == null ? null : tile.getMultiBlock();
+        if (multiblock == null) {
+            return 0;
+        }
+        speed = multiblock.speed;
         return speed;
     }
 
@@ -352,7 +365,9 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
         if (!isValidMultiBlock(false)) {
             return 0;
         }
-        return getTile().getMultiBlock().pages;
+        BlockEntityMultiCrafter tile = getTile();
+        MultiBlockCrafter multiblock = tile == null ? null : tile.getMultiBlock();
+        return multiblock == null ? 0 : multiblock.pages;
     }
 
     @Override
@@ -390,7 +405,8 @@ public class CraftingNode extends NetworkNode implements ICraftingPatternContain
 
     @Override
     public IItemHandlerModifiable getPatternInventory() {
-        if (isValidMultiBlock(true) && getTile() != null && getTile().getBlockState().getBlock() == ModBlocks.BLOCK_MULTI_STORAGE.get()) {
+        BlockEntityMultiCrafter tile = getTile();
+        if (isValidMultiBlock(true) && tile != null && tile.getBlockState().getBlock() == ModBlocks.BLOCK_MULTI_STORAGE.get()) {
             return patterns;
         }
         return null;

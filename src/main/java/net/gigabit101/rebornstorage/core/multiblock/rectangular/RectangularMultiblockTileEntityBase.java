@@ -3,18 +3,17 @@ package net.gigabit101.rebornstorage.core.multiblock.rectangular;
 import net.gigabit101.rebornstorage.core.multiblock.MultiblockControllerBase;
 import net.gigabit101.rebornstorage.core.multiblock.MultiblockBlockEntityBase;
 import net.gigabit101.rebornstorage.core.multiblock.MultiblockValidationException;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.entity.BlockEntityType;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.tileentity.TileEntityType;
+import net.minecraft.util.Direction;
+import net.minecraft.util.math.BlockPos;
 
 public abstract class RectangularMultiblockTileEntityBase extends MultiblockBlockEntityBase {
 
     PartPosition position;
     Direction outwards;
 
-    public RectangularMultiblockTileEntityBase(BlockEntityType<?> tileEntityTypeIn, BlockPos blockPos, BlockState blockState) {
-        super(tileEntityTypeIn, blockPos, blockState);
+    public RectangularMultiblockTileEntityBase(TileEntityType<?> tileEntityTypeIn) {
+        super(tileEntityTypeIn);
 
         position = PartPosition.Unknown;
         outwards = null;

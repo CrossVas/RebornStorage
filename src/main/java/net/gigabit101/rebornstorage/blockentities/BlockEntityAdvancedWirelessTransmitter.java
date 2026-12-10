@@ -1,24 +1,23 @@
 package net.gigabit101.rebornstorage.blockentities;
 
-import com.refinedmods.refinedstorage.blockentity.NetworkNodeBlockEntity;
-import com.refinedmods.refinedstorage.blockentity.data.BlockEntitySynchronizationParameter;
+import com.refinedmods.refinedstorage.tile.NetworkNodeTile;
+import com.refinedmods.refinedstorage.tile.data.TileDataParameter;
 import net.gigabit101.rebornstorage.init.ModBlocks;
 import net.gigabit101.rebornstorage.nodes.AdvancedWirelessTransmitterNode;
-import net.minecraft.core.BlockPos;
-import net.minecraft.network.syncher.EntityDataSerializers;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.network.datasync.DataSerializers;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 
-public class BlockEntityAdvancedWirelessTransmitter extends NetworkNodeBlockEntity<AdvancedWirelessTransmitterNode> {
-    public static final BlockEntitySynchronizationParameter<Integer, BlockEntityAdvancedWirelessTransmitter> RANGE = new BlockEntitySynchronizationParameter<>(EntityDataSerializers.INT, 0, (t) -> t.getNode().getRange());
+public class BlockEntityAdvancedWirelessTransmitter extends NetworkNodeTile<AdvancedWirelessTransmitterNode> {
+    public static final TileDataParameter<Integer, BlockEntityAdvancedWirelessTransmitter> RANGE = new TileDataParameter<>(DataSerializers.INT, 0, (t) -> t.getNode().getRange());
 
-    public BlockEntityAdvancedWirelessTransmitter(BlockPos pos, BlockState state) {
-        super(ModBlocks.ADVANCED_WIRELESS_TRANSMITTER.get(), pos, state);
+    public BlockEntityAdvancedWirelessTransmitter() {
+        super(ModBlocks.ADVANCED_WIRELESS_TRANSMITTER.get());
         this.dataManager.addWatchedParameter(RANGE);
     }
 
     @Override
-    public AdvancedWirelessTransmitterNode createNode(Level level, BlockPos blockPos) {
+    public AdvancedWirelessTransmitterNode createNode(World level, BlockPos blockPos) {
         return new AdvancedWirelessTransmitterNode(level, blockPos);
     }
 }

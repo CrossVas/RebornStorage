@@ -71,7 +71,11 @@ public class ItemWirelessGrid extends NetworkItem {
     public MODE getMode(ItemStack stack) {
         CompoundNBT compoundTag = stack.getOrCreateTag();
         if (compoundTag.contains("mode")) {
-            return MODE.valueOf(compoundTag.getString("mode"));
+            try {
+                return MODE.valueOf(compoundTag.getString("mode"));
+            } catch (IllegalArgumentException ignored) {
+                return MODE.CRAFTING;
+            }
         }
         return MODE.CRAFTING;
     }
@@ -94,12 +98,7 @@ public class ItemWirelessGrid extends NetworkItem {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable World level, List<ITextComponent> tooltip, ITooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
-        try {
-            tooltip.add(new StringTextComponent("MODE: " + getMode(stack)).withStyle(TextFormatting.GOLD));
-
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        tooltip.add(new StringTextComponent("MODE: " + getMode(stack)).withStyle(TextFormatting.GOLD));
     }
 
     public enum MODE {

@@ -6,25 +6,24 @@ import com.refinedmods.refinedstorage.api.network.grid.ICraftingGridListener;
 import com.refinedmods.refinedstorage.api.network.security.Permission;
 import com.refinedmods.refinedstorage.api.util.Action;
 import com.refinedmods.refinedstorage.api.util.IStackList;
-import com.refinedmods.refinedstorage.blockentity.grid.WirelessGrid;
 import com.refinedmods.refinedstorage.inventory.player.PlayerSlot;
+import com.refinedmods.refinedstorage.tile.grid.WirelessGrid;
 import com.refinedmods.refinedstorage.util.StackUtils;
 import net.gigabit101.rebornstorage.RebornStorage;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.inventory.CraftResultInventory;
+import net.minecraft.inventory.CraftingInventory;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.container.Container;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.ICraftingRecipe;
+import net.minecraft.item.crafting.IRecipeType;
+import net.minecraft.nbt.CompoundNBT;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.TickTask;
-import net.minecraft.world.Container;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.CraftingContainer;
-import net.minecraft.world.inventory.ResultContainer;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.util.concurrent.TickDelayedTask;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.TranslationTextComponent;
+import net.minecraft.world.World;
 
 import javax.annotation.Nullable;
 import java.util.HashSet;
@@ -34,35 +33,35 @@ import java.util.Set;
 public class WirelessCraftingGrid extends WirelessGrid {
     @Nullable
     private final MinecraftServer server;
-    private final Level level;
+    private final World level;
     private final Set<ICraftingGridListener> listeners = new HashSet<>();
     private boolean queuedSave;
 
-    private final AbstractContainerMenu craftingMenu = new AbstractContainerMenu(null, 0) {
+    private final Container craftingMenu = new Container(null, 0) {
         @Override
-        public boolean stillValid(@NotNull Player player) {
+        public boolean stillValid(PlayerEntity player) {
             return false;
         }
 
         @Override
-        public void slotsChanged(@NotNull Container container) {
+        public void slotsChanged(IInventory inventory) {
             if (server != null) {
                 onCraftingMatrixChanged();
             }
         }
     };
 
-    private CraftingRecipe currentRecipe;
-    private final CraftingContainer craftingContainer = new CraftingContainer(craftingMenu, 3, 3) {
+    private ICraftingRecipe currentRecipe;
+    private final CraftingInventory craftingContainer = new CraftingInventory(craftingMenu, 3, 3) {
         @Override
         public void setChanged() {
             super.setChanged();
+
             if (!queuedSave && server != null) {
                 queuedSave = true;
-                server.doRunTask(new TickTask(0, () ->
-                {
+                server.tell(new TickDelayedTask(0, () -> {
                     if (!getStack().hasTag()) {
-                        getStack().setTag(new CompoundTag());
+                        getStack().setTag(new CompoundNBT());
                     }
 
                     StackUtils.writeItems(craftingContainer, 1, Objects.requireNonNull(getStack().getTag()));
@@ -71,9 +70,10 @@ public class WirelessCraftingGrid extends WirelessGrid {
             }
         }
     };
-    private final ResultContainer craftingResultContainer = new ResultContainer();
 
-    public WirelessCraftingGrid(ItemStack stack, Level level, @Nullable MinecraftServer server, PlayerSlot slot) {
+    private final CraftResultInventory craftingResultContainer = new CraftResultInventory();
+
+    public WirelessCraftingGrid(ItemStack stack, World level, @Nullable MinecraftServer server, PlayerSlot slot) {
         super(stack, server, slot);
         this.server = server;
         this.level = level;
@@ -83,8 +83,8 @@ public class WirelessCraftingGrid extends WirelessGrid {
     }
 
     @Override
-    public Component getTitle() {
-        return new TranslatableComponent("gui.refinedstorage.crafting_grid");
+    public ITextComponent getTitle() {
+        return new TranslationTextComponent("gui.refinedstorage.crafting_grid");
     }
 
     @Override
@@ -93,19 +93,19 @@ public class WirelessCraftingGrid extends WirelessGrid {
     }
 
     @Override
-    public CraftingContainer getCraftingMatrix() {
+    public CraftingInventory getCraftingMatrix() {
         return craftingContainer;
     }
 
     @Override
-    public ResultContainer getCraftingResult() {
+    public CraftResultInventory getCraftingResult() {
         return craftingResultContainer;
     }
 
     @Override
     public void onCraftingMatrixChanged() {
         if (currentRecipe == null || !currentRecipe.matches(craftingContainer, level)) {
-            currentRecipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, craftingContainer, level).orElse(null);
+            currentRecipe = level.getRecipeManager().getRecipeFor(IRecipeType.CRAFTING, craftingContainer, level).orElse(null);
         }
         if (currentRecipe == null) {
             craftingResultContainer.setItem(0, ItemStack.EMPTY);
@@ -116,19 +116,19 @@ public class WirelessCraftingGrid extends WirelessGrid {
         listeners.forEach(ICraftingGridListener::onCraftingMatrixChanged);
 
         if (!getStack().hasTag()) {
-            getStack().setTag(new CompoundTag());
+            getStack().setTag(new CompoundNBT());
         }
 
         StackUtils.writeItems(craftingContainer, 1, getStack().getTag());
     }
 
     @Override
-    public void onCrafted(Player player, @Nullable IStackList<ItemStack> availableItems, @Nullable IStackList<ItemStack> usedItems) {
+    public void onCrafted(PlayerEntity player, @Nullable IStackList<ItemStack> availableItems, @Nullable IStackList<ItemStack> usedItems) {
         RebornStorage.RSAPI.getCraftingGridBehavior().onCrafted(this, currentRecipe, player, availableItems, usedItems);
     }
 
     @Override
-    public void onClear(Player player) {
+    public void onClear(PlayerEntity player) {
         INetwork network = getNetwork();
 
         if (network != null && network.getSecurityManager().hasPermission(Permission.INSERT, player)) {
@@ -145,12 +145,12 @@ public class WirelessCraftingGrid extends WirelessGrid {
     }
 
     @Override
-    public void onCraftedShift(Player player) {
+    public void onCraftedShift(PlayerEntity player) {
         RebornStorage.RSAPI.getCraftingGridBehavior().onCraftedShift(this, player);
     }
 
     @Override
-    public void onRecipeTransfer(Player player, ItemStack[][] recipe) {
+    public void onRecipeTransfer(PlayerEntity player, ItemStack[][] recipe) {
         RebornStorage.RSAPI.getCraftingGridBehavior().onRecipeTransfer(this, player, recipe);
     }
 

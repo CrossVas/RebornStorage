@@ -2,28 +2,29 @@ package net.gigabit101.rebornstorage.blocks;
 
 import com.refinedmods.refinedstorage.block.BlockDirection;
 import com.refinedmods.refinedstorage.block.ColoredNetworkBlock;
-import com.refinedmods.refinedstorage.container.factory.BlockEntityMenuProvider;
+import com.refinedmods.refinedstorage.container.factory.PositionalTileContainerProvider;
 import com.refinedmods.refinedstorage.util.NetworkUtils;
 import net.gigabit101.rebornstorage.blockentities.BlockEntityAdvancedWirelessTransmitter;
 import net.gigabit101.rebornstorage.containers.AdvancedWirelessTransmitterContainer;
-import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.TranslatableComponent;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Material;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.network.NetworkHooks;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.material.Material;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ActionResultType;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.BlockRayTraceResult;
+import net.minecraft.util.math.shapes.ISelectionContext;
+import net.minecraft.util.math.shapes.VoxelShape;
+import net.minecraft.util.math.shapes.VoxelShapes;
+import net.minecraft.util.text.TranslationTextComponent;
+import net.minecraft.world.IBlockReader;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.network.NetworkHooks;
+
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 public class BlockAdvancedWirelessTransmitter extends ColoredNetworkBlock {
     private static final VoxelShape SHAPE_DOWN = box(6.0D, 0.0D, 6.0D, 10.0D, 10.0D, 10.0D);
@@ -49,7 +50,7 @@ public class BlockAdvancedWirelessTransmitter extends ColoredNetworkBlock {
 
     @Override
     @SuppressWarnings("deprecation")
-    public VoxelShape getShape(BlockState state, @NotNull BlockGetter world, @NotNull BlockPos pos, @NotNull CollisionContext context) {
+    public VoxelShape getShape(BlockState state, @Nonnull IBlockReader world, @Nonnull BlockPos pos, @Nonnull ISelectionContext context) {
         switch (state.getValue(getDirection().getProperty())) {
             case DOWN:
                 return SHAPE_DOWN;
@@ -64,29 +65,34 @@ public class BlockAdvancedWirelessTransmitter extends ColoredNetworkBlock {
             case EAST:
                 return SHAPE_EAST;
             default:
-                return Shapes.empty();
+                return VoxelShapes.empty();
         }
     }
 
     @Nullable
     @Override
-    public BlockEntity newBlockEntity(@NotNull BlockPos blockPos, @NotNull BlockState blockState) {
-        return new BlockEntityAdvancedWirelessTransmitter(blockPos, blockState);
+    public TileEntity createTileEntity(BlockState state, IBlockReader world) {
+        return new BlockEntityAdvancedWirelessTransmitter();
     }
 
     @Override
-    public @NotNull InteractionResult use(@NotNull BlockState blockState, @NotNull Level level, @NotNull BlockPos blockPos, @NotNull Player player, @NotNull InteractionHand hand, @NotNull BlockHitResult blockHitResult) {
+    public boolean hasTileEntity(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public @Nonnull ActionResultType use(@Nonnull BlockState blockState, @Nonnull World level, @Nonnull BlockPos blockPos, @Nonnull PlayerEntity player, @Nonnull Hand hand, @Nonnull BlockRayTraceResult blockHitResult) {
         if (!level.isClientSide) {
             return NetworkUtils.attemptModify(level, blockPos, player, () -> NetworkHooks.openGui(
-                    (ServerPlayer) player,
-                    new BlockEntityMenuProvider<BlockEntityAdvancedWirelessTransmitter>(
-                            new TranslatableComponent("gui.rebornstorage.advanced_wireless_transmitter"),
+                    (ServerPlayerEntity) player,
+                    new PositionalTileContainerProvider<BlockEntityAdvancedWirelessTransmitter>(
+                            new TranslationTextComponent("gui.rebornstorage.advanced_wireless_transmitter"),
                             (blockEntity, windowId, inventory, p) -> new AdvancedWirelessTransmitterContainer(blockEntity, player, windowId),
                             blockPos
                     ),
                     blockPos
             ));
         }
-        return InteractionResult.SUCCESS;
+        return ActionResultType.SUCCESS;
     }
 }

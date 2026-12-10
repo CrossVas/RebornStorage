@@ -8,9 +8,13 @@ import net.gigabit101.rebornstorage.core.multiblock.MultiblockControllerBase;
 import net.gigabit101.rebornstorage.core.multiblock.rectangular.RectangularMultiblockControllerBase;
 import net.gigabit101.rebornstorage.init.ModBlocks;
 import net.minecraft.nbt.CompoundNBT;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.items.ItemStackHandler;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -49,32 +53,39 @@ public class MultiBlockCrafter extends RectangularMultiblockControllerBase {
         RebornStorage.logger.info("Rebuilding Multiblock Crafter due to " + reason);
         speed = 0;
         pages = 0;
-        TreeMap<Integer, BlockEntityMultiCrafter> collector = new TreeMap<>();
-        int append = 2745;
-        /*	we need to collect all storages first and assign ids after every storage is known
-         *	also we need them to be sorted ... so a treemap. 'append' is explained later
-         */
+        List<BlockEntityMultiCrafter> collector = new ArrayList<>();
+        invs.clear();
+        // Sort existing page numbers first, then use block position to resolve duplicates deterministically.
         for (IMultiblockPart part : connectedParts) {
             if (part.getBlockState().getBlock() == ModBlocks.BLOCK_MULTI_STORAGE.get()) {
-                pages++;
                 BlockEntityMultiCrafter tile = (BlockEntityMultiCrafter) part;
                 tile.getNode().rebuildPatterns(reason);
-                if (tile.page.isPresent()) {
-                    collector.put(tile.page.get(), tile);
-                } else {
-                    collector.put(append++, tile);
-                }
+                collector.add(tile);
             }
             if (part.getBlockState().getBlock() == ModBlocks.BLOCK_MULTI_CPU.get()) {
                 speed++;
             }
         }
 
+        collector.sort(Comparator.comparingInt((BlockEntityMultiCrafter tile) -> tile.page.orElse(Integer.MAX_VALUE)).thenComparing(BlockEntityMultiCrafter::getBlockPos));
+
         int newid = 0;
-        for (BlockEntityMultiCrafter tile : collector.values()) {
+        for (BlockEntityMultiCrafter tile : collector) {
             newid++;
-            tile.page = Optional.of(newid);
+            if (!tile.page.isPresent() || tile.page.get() != newid) {
+                tile.page = Optional.of(newid);
+                tile.setChanged();
+            }
             invs.put(newid, tile.getNode().patterns);
+        }
+        pages = newid;
+        int previousPage = currentPage;
+        currentPage = pages == 0 ? 1 : Math.max(1, Math.min(currentPage, pages));
+        if (previousPage != currentPage) {
+            TileEntity saveDelegate = level.getBlockEntity(getReferenceCoord());
+            if (saveDelegate != null) {
+                saveDelegate.setChanged();
+            }
         }
     }
 
@@ -145,7 +156,7 @@ public class MultiBlockCrafter extends RectangularMultiblockControllerBase {
 
     @Override
     protected boolean updateServer() {
-        return true;
+        return false;
     }
 
     @Override

@@ -1,13 +1,14 @@
 package net.gigabit101.rebornstorage.packet;
 
+import com.refinedmods.refinedstorage.api.network.INetwork;
+import com.refinedmods.refinedstorage.api.network.security.Permission;
+import com.refinedmods.refinedstorage.util.WorldUtils;
 import net.gigabit101.rebornstorage.blockentities.BlockEntityMultiCrafter;
-import net.minecraft.entity.player.PlayerEntity;
+import net.gigabit101.rebornstorage.multiblocks.MultiBlockCrafter;
 import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.inventory.container.INamedContainerProvider;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
 import net.minecraftforge.fml.network.NetworkEvent;
 import net.minecraftforge.fml.network.NetworkHooks;
 
@@ -38,20 +39,47 @@ public class PacketGui {
                 ServerPlayerEntity player = ctx.get().getSender();
                 if (player == null) return;
 
+                if (message.page < 0 || player.distanceToSqr(message.blockPos.getX() + 0.5D, message.blockPos.getY() + 0.5D, message.blockPos.getZ() + 0.5D) > 64.0D) {
+                    return;
+                }
+
                 TileEntity blockEntity = player.getLevel().getBlockEntity(message.blockPos);
-                if (blockEntity != null && blockEntity instanceof BlockEntityMultiCrafter && ((BlockEntityMultiCrafter) blockEntity).getMultiBlock().isAssembled()) {
-                    if (message.page > 0) {
-                        ((BlockEntityMultiCrafter) blockEntity).getMultiBlock().currentPage = message.page;
-                        ((BlockEntityMultiCrafter) blockEntity).setChanged();
+                if (!(blockEntity instanceof BlockEntityMultiCrafter)) {
+                    return;
+                }
+
+                BlockEntityMultiCrafter tile = (BlockEntityMultiCrafter) blockEntity;
+                MultiBlockCrafter multiblock = tile.getMultiBlock();
+                if (multiblock == null || !multiblock.isAssembled()) {
+                    return;
+                }
+
+                INetwork network = tile.getNode().getNetwork();
+                if (network != null && !network.getSecurityManager().hasPermission(Permission.MODIFY, player)) {
+                    WorldUtils.sendNoPermissionMessage(player);
+                    return;
+                }
+
+                if (message.page > 0) {
+                    if (message.page > multiblock.invs.size()) {
+                        return;
+                    }
+                    if (multiblock.currentPage != message.page) {
+                        multiblock.currentPage = message.page;
+                        TileEntity saveDelegate = player.getLevel().getBlockEntity(multiblock.getReferenceCoord());
+                        if (saveDelegate != null) {
+                            saveDelegate.setChanged();
+                        }
                     }
                 }
-                openGUI(player.getLevel(), player, message.blockPos);
+
+                openGUI(player, tile);
             });
             ctx.get().setPacketHandled(true);
         }
 
-        public static void openGUI(World world, PlayerEntity player, BlockPos blockPos) {
-            NetworkHooks.openGui((ServerPlayerEntity) player, (INamedContainerProvider) world.getBlockEntity(blockPos), blockPos);
+        public static void openGUI(ServerPlayerEntity player, BlockEntityMultiCrafter tile) {
+            NetworkHooks.openGui(player, tile, tile.getBlockPos());
         }
     }
 }

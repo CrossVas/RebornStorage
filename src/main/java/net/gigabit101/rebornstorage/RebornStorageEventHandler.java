@@ -1,7 +1,6 @@
 package net.gigabit101.rebornstorage;
 
 import com.refinedmods.refinedstorage.api.autocrafting.ICraftingManager;
-import net.gigabit101.rebornstorage.core.multiblock.MultiblockRegistry;
 import net.gigabit101.rebornstorage.nodes.CraftingNode;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
@@ -21,7 +20,7 @@ public class RebornStorageEventHandler {
     private static Queue<Pair<ICraftingManager, RebuildReason>> rebuildQueue = new LinkedList<>();
 
     public static void queue(ICraftingManager craftingManager, CraftingNode node, String reason) {
-        if (node.getLevel().isClientSide) {
+        if (node.getWorld().isClientSide) {
             return;
         }
         for (ICraftingManager queued : rebuildQueue.stream().map(Pair::getLeft).collect(Collectors.toList())) {
@@ -29,14 +28,11 @@ public class RebornStorageEventHandler {
                 return;
             }
         }
-        rebuildQueue.add(Pair.of(craftingManager, new RebuildReason(node.getPos(), node.getLevel().dimension().getRegistryName(), reason)));
+        rebuildQueue.add(Pair.of(craftingManager, new RebuildReason(node.getPos(), node.getWorld().dimension().getRegistryName(), reason)));
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
-        if (event.phase == TickEvent.Phase.START) {
-            MultiblockRegistry.tickStart(event.world);
-        }
         if (event.phase == TickEvent.Phase.END && !event.world.isClientSide()) {
             Pair<ICraftingManager, RebuildReason> rebuildReasonPair = rebuildQueue.poll();
             if (rebuildReasonPair != null) {

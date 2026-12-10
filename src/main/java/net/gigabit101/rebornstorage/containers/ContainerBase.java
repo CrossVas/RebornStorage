@@ -1,7 +1,7 @@
 package net.gigabit101.rebornstorage.containers;
 
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.inventory.Inventory;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.inventory.container.ContainerType;
 import net.minecraft.inventory.container.Slot;
@@ -15,7 +15,7 @@ public class ContainerBase extends Container {
         super(menuType, id);
     }
 
-    public void drawPlayersInv(Inventory player, int x, int y) {
+    public void drawPlayersInv(PlayerInventory player, int x, int y) {
         int i;
         for (i = 0; i < 3; ++i) {
             for (int j = 0; j < 9; ++j) {
@@ -24,7 +24,7 @@ public class ContainerBase extends Container {
         }
     }
 
-    public void drawPlayersHotBar(Inventory player, int x, int y) {
+    public void drawPlayersHotBar(PlayerInventory player, int x, int y) {
         int i;
         for (i = 0; i < 9; ++i) {
             this.addSlot(new Slot(player, i, x + i * 18, y));

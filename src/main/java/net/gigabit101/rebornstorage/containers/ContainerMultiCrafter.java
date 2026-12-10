@@ -1,26 +1,37 @@
 package net.gigabit101.rebornstorage.containers;
 
+import com.refinedmods.refinedstorage.api.network.INetwork;
+import com.refinedmods.refinedstorage.api.network.security.Permission;
 import net.gigabit101.rebornstorage.RebornStorage;
 import net.gigabit101.rebornstorage.client.SlotFiltered;
 import net.gigabit101.rebornstorage.init.ModContainers;
 import net.gigabit101.rebornstorage.multiblocks.MultiBlockCrafter;
 import net.gigabit101.rebornstorage.blockentities.BlockEntityMultiCrafter;
-import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.items.IItemHandler;
 
-import java.util.Objects;
 
 public class ContainerMultiCrafter extends ContainerBase {
     public MultiBlockCrafter crafter;
     public BlockPos blockPos;
+    public int patternSlotCount;
 
     public ContainerMultiCrafter(int id, PlayerInventory playerInv, PacketBuffer extraData) {
-        this(id, playerInv, (BlockEntityMultiCrafter) Objects.requireNonNull(Minecraft.getInstance().level.getBlockEntity(extraData.readBlockPos())));
+        this(id, playerInv, getTile(playerInv, extraData));
+    }
+
+    private static BlockEntityMultiCrafter getTile(PlayerInventory playerInv, PacketBuffer extraData) {
+        BlockPos pos = extraData.readBlockPos();
+        TileEntity tileEntity = playerInv.player.level.getBlockEntity(pos);
+        if (!(tileEntity instanceof BlockEntityMultiCrafter)) {
+            throw new IllegalStateException("No multiblock crafter at " + pos);
+        }
+        return (BlockEntityMultiCrafter) tileEntity;
     }
 
     public ContainerMultiCrafter(int id, PlayerInventory playerInv, BlockEntityMultiCrafter multiBlockCrafter) {
@@ -56,6 +67,7 @@ public class ContainerMultiCrafter extends ContainerBase {
     public void drawSlotsForPage(IItemHandler handler) {
         if (handler == null) return;
         if (handler.getSlots() == 0) return;
+        patternSlotCount = handler.getSlots();
         int i = 0;
         for (int l = 0; l < 6; ++l) {
             for (int j1 = 0; j1 < 13; ++j1) {
@@ -67,6 +79,22 @@ public class ContainerMultiCrafter extends ContainerBase {
 
     @Override
     public boolean stillValid(PlayerEntity player) {
-        return true;
+        if (blockPos == null || player.distanceToSqr(blockPos.getX() + 0.5D, blockPos.getY() + 0.5D, blockPos.getZ() + 0.5D) > 64.0D) {
+            return false;
+        }
+
+        TileEntity tileEntity = player.level.getBlockEntity(blockPos);
+        if (!(tileEntity instanceof BlockEntityMultiCrafter)) {
+            return false;
+        }
+
+        BlockEntityMultiCrafter tile = (BlockEntityMultiCrafter) tileEntity;
+        MultiBlockCrafter multiblock = tile.getMultiBlock();
+        if (multiblock == null || !multiblock.isAssembled()) {
+            return false;
+        }
+
+        INetwork network = tile.getNode().getNetwork();
+        return network == null || network.getSecurityManager().hasPermission(Permission.MODIFY, player);
     }
 }

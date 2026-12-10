@@ -13,27 +13,26 @@ import net.gigabit101.rebornstorage.init.ModBlocks;
 import net.gigabit101.rebornstorage.Constants;
 import net.gigabit101.rebornstorage.multiblocks.MultiBlockCrafter;
 import net.gigabit101.rebornstorage.nodes.CraftingNode;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextComponent;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.MenuProvider;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.inventory.container.Container;
+import net.minecraft.nbt.CompoundNBT;
+import net.minecraft.util.Direction;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.world.server.ServerWorld;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.util.LazyOptional;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.Optional;
 
-public class BlockEntityMultiCrafter extends RectangularMultiblockTileEntityBase implements MenuProvider, INetworkNodeProxy<CraftingNode> {
+
+public class BlockEntityMultiCrafter extends RectangularMultiblockTileEntityBase implements INetworkNodeProxy<CraftingNode> {
+
     @Override
     public void isGoodForFrame() throws MultiblockValidationException {
         if (level == null) return;
@@ -122,19 +121,18 @@ public class BlockEntityMultiCrafter extends RectangularMultiblockTileEntityBase
 
     public Optional<Integer> page = Optional.empty();
 
-    public BlockEntityMultiCrafter(BlockPos blockPos, BlockState blockstate) {
-        super(ModBlocks.CRAFTER_TILE.get(), blockPos, blockstate);
+    public BlockEntityMultiCrafter() {
+        super(ModBlocks.CRAFTER_TILE.get());
     }
 
     @Override
     public void onLoad() {
         super.onLoad();
-        load(getUpdateTag());
     }
 
     @Override
-    public void load(CompoundTag data) {
-        super.load(data);
+    public void load(BlockState state, CompoundNBT data) {
+        super.load(state, data);
 
         if (data.get("page") != null) {
             page = Optional.of(data.getInt("page"));
@@ -142,22 +140,30 @@ public class BlockEntityMultiCrafter extends RectangularMultiblockTileEntityBase
     }
 
     @Override
-    protected void saveAdditional(CompoundTag data) {
-        super.saveAdditional(data);
+    public CompoundNBT save(CompoundNBT data) {
+        super.save(data);
+
         if (page.isPresent()) {
             data.putInt("page", page.get());
         }
+
+        return data;
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        CompoundTag tag = super.getUpdateTag();
-        saveAdditional(tag);
+    public CompoundNBT getUpdateTag() {
+        CompoundNBT tag = super.getUpdateTag();
+
+        if (page.isPresent()) {
+            tag.putInt("page", page.get());
+        }
+
         return tag;
     }
 
-    //RS API
+    // RS API
     CraftingNode clientNode;
+    private LazyOptional<INetworkNodeProxy<CraftingNode>> nodeProxy = LazyOptional.of(() -> this);
 
     @Override
     public CraftingNode getNode() {
@@ -167,8 +173,10 @@ public class BlockEntityMultiCrafter extends RectangularMultiblockTileEntityBase
             }
             return clientNode;
         }
-        INetworkNodeManager manager = API.instance().getNetworkNodeManager((ServerLevel) level);
+
+        INetworkNodeManager manager = API.instance().getNetworkNodeManager((ServerWorld) level);
         INetworkNode node = manager.getNode(worldPosition);
+
         if (node == null || !node.getId().equals(Constants.MULTI_BLOCK_ID)) {
             manager.setNode(worldPosition, node = new CraftingNode(level, worldPosition));
             manager.markForSaving();
@@ -177,35 +185,41 @@ public class BlockEntityMultiCrafter extends RectangularMultiblockTileEntityBase
         if (node == null) {
             throw new IllegalStateException("No network node present at " + worldPosition.toString() + ", consider removing the block at this position");
         }
+
         return (CraftingNode) node;
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        nodeProxy.invalidate();
+    }
+
+    @Override
+    public void reviveCaps() {
+        super.reviveCaps();
+        nodeProxy = LazyOptional.of(() -> this);
     }
 
     @Nonnull
     @Override
-    public <T> LazyOptional<T> getCapability(@Nonnull Capability<T> capability) {
+    public <T> LazyOptional<T> getCapability(@Nonnull Capability<T> capability, @Nullable Direction side) {
         if (capability == NetworkNodeProxyCapability.NETWORK_NODE_PROXY_CAPABILITY) {
-            return LazyOptional.of(() -> this).cast();
+            return nodeProxy.cast();
         }
-        return super.getCapability(capability);
-    }
 
-    @NotNull
-    @Override
-    public <T> LazyOptional<T> getCapability(@NotNull Capability<T> capability, @Nullable Direction side) {
-        if (capability == NetworkNodeProxyCapability.NETWORK_NODE_PROXY_CAPABILITY) {
-            return LazyOptional.of(() -> this).cast();
-        }
         return super.getCapability(capability, side);
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     @Override
-    public AbstractContainerMenu createMenu(int id, Inventory playerInventory, Player player) {
+    public Container createMenu(int id, PlayerInventory playerInventory, PlayerEntity player) {
         return new ContainerMultiCrafter(id, playerInventory, this);
     }
 
     @Override
-    public Component getDisplayName() {
-        return new TextComponent("MultiBlock Crafter");
+    public ITextComponent getDisplayName() {
+        return new StringTextComponent("MultiBlock Crafter");
     }
 }
+

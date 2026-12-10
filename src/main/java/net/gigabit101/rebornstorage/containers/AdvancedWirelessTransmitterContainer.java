@@ -4,6 +4,7 @@ import com.refinedmods.refinedstorage.container.BaseContainer;
 import net.gigabit101.rebornstorage.blockentities.BlockEntityAdvancedWirelessTransmitter;
 import net.gigabit101.rebornstorage.init.ModContainers;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.items.SlotItemHandler;
 
 import javax.annotation.Nonnull;
@@ -23,12 +24,18 @@ public class AdvancedWirelessTransmitterContainer extends BaseContainer {
 
     @Nullable
     @Override
-    public BlockEntityAdvancedWirelessTransmitter getBlockEntity() {
-        return (BlockEntityAdvancedWirelessTransmitter) super.getBlockEntity();
+    public BlockEntityAdvancedWirelessTransmitter getTile() {
+        return (BlockEntityAdvancedWirelessTransmitter) super.getTile();
     }
 
     @Override
     public boolean stillValid(@Nonnull PlayerEntity player) {
-        return true;
+        BlockEntityAdvancedWirelessTransmitter tile = getTile();
+        if (tile == null) {
+            return false;
+        }
+
+        BlockPos pos = tile.getBlockPos();
+        return player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) <= 64.0D && player.level.getBlockEntity(pos) == tile;
     }
 }
